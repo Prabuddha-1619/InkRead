@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#192a3b}canvas{display:block;background:#fff;width:100%;max-width:550px;aspect-ratio:2/1;height:auto;touch-action:none;cursor:crosshair;border:1px solid #b6c5d0;border-radius:12px;background-image:linear-gradient(#eef2f5 1px,transparent 1px),linear-gradient(90deg,#eef2f5 1px,transparent 1px);background-size:24px 24px}.tools{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}button{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1px solid #bac8d0;background:#fff;color:#20374a;cursor:pointer}button.primary{background:#176e73;color:#fff;border-color:#176e73}label{font-size:13px;display:flex;gap:6px;align-items:center}.status{font-size:12px;color:#60768a;margin:8px 0 0}
+</style></head><body>
+<canvas id="pad" width="600" height="300" aria-label="Handwriting drawing canvas"></canvas>
+<div class="tools"><button class="primary" id="submit">Recognize drawing</button><button id="undo">Undo</button><button id="clear">Clear</button><label>Stroke width <input id="size" type="range" min="5" max="30" value="15"></label></div>
+<div class="status" id="status">Draw with your mouse or touch screen, then recognize.</div>
+<script>
+const pad=document.getElementById("pad"), ctx=pad.getContext("2d"), status=document.getElementById("status");
+let drawing=false, previous=null, history=[];
+const send=(type,extra={})=>window.parent.postMessage({isStreamlitMessage:true,type,...extra},"*");
+const resize=()=>send("streamlit:setFrameHeight",{height:Math.ceil(document.body.getBoundingClientRect().height+4)});
+function blank(){ctx.fillStyle="#fff";ctx.fillRect(0,0,pad.width,pad.height)}
+blank();
+function xy(e){const b=pad.getBoundingClientRect();return [(e.clientX-b.left)*pad.width/b.width,(e.clientY-b.top)*pad.height/b.height]}
+function line(a,b){ctx.strokeStyle="#172a34";ctx.lineWidth=Number(document.getElementById("size").value);ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
+pad.addEventListener("pointerdown",e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);history.push(ctx.getImageData(0,0,pad.width,pad.height));if(history.length>25)history.shift();drawing=true;previous=xy(e);line(previous,[previous[0]+.1,previous[1]+.1]);status.textContent="Press Recognize drawing when ready."});
+pad.addEventListener("pointermove",e=>{if(!drawing)return;const p=xy(e);line(previous,p);previous=p});
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])pad.addEventListener(ev,()=>{drawing=false;previous=null});
+document.getElementById("undo").onclick=()=>{if(history.length)ctx.putImageData(history.pop(),0,0);status.textContent="Press Recognize drawing to update results."};
+document.getElementById("clear").onclick=()=>{blank();history=[];send("streamlit:setComponentValue",{value:"",dataType:"json"});status.textContent="Canvas cleared."};
+document.getElementById("submit").onclick=()=>{send("streamlit:setComponentValue",{value:pad.toDataURL("image/png"),dataType:"json"});status.textContent="Drawing submitted."};
+window.addEventListener("message",e=>{if(e.data?.type==="streamlit:render")resize()});
+window.addEventListener("resize",resize);
+send("streamlit:componentReady",{apiVersion:1});resize();
+</script></body></html>
